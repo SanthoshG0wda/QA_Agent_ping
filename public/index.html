@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EchoPeak Monitor</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--green:#22c55e;--red:#ef4444;--yellow:#eab308;--blue:#3b82f6}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:24px}
+.container{max-width:1050px;margin:0 auto}
+
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;flex-wrap:wrap;gap:12px}
+.header-left{display:flex;align-items:center;gap:14px}
+h1{font-size:22px;font-weight:700;letter-spacing:-0.02em}
+.header-right{display:flex;align-items:center;gap:12px}
+.badge{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex-shrink:0}
+.dot.healthy{background:var(--green);box-shadow:0 0 8px var(--green)}
+.dot.unhealthy{background:var(--red);box-shadow:0 0 8px var(--red)}
+.dot.unknown{background:var(--yellow)}
+.btn{background:var(--blue);color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;transition:opacity .15s;display:flex;align-items:center;gap:6px}
+.btn:hover{opacity:.85}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px}
+.card-label{font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:.05em;margin-bottom:6px}
+.card-value{font-size:20px;font-weight:600}
+.card-value.healthy{color:var(--green)}
+.card-value.unhealthy{color:var(--red)}
+.card-value.unknown{color:var(--yellow)}
+.card-value.mono{font-family:'SF Mono','Fira Code',monospace;font-size:16px}
+.card-value.small{font-size:14px}
+
+.chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:20px}
+.chart-label{font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:.05em;margin-bottom:10px}
+.chart{display:flex;align-items:flex-end;gap:4px;height:60px}
+.chart-bar{flex:1;border-radius:3px 3px 0 0;min-height:4px;transition:height .3s;position:relative}
+.chart-bar.healthy{background:var(--green)}
+.chart-bar.unhealthy{background:var(--red)}
+.chart-bar:hover{opacity:.75}
+
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.panel-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+.panel-header h2{font-size:14px;font-weight:600}
+.panel-header span{font-size:12px;color:var(--muted)}
+
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:.05em;padding:8px 12px;border-bottom:1px solid var(--border);font-weight:500}
+td{padding:8px 12px;font-size:13px;border-bottom:1px solid var(--border);font-family:'SF Mono','Fira Code',monospace}
+tr:last-child td{border-bottom:none}
+td .dot{margin-right:8px;vertical-align:middle}
+td .status-label{font-family:inherit;vertical-align:middle;font-size:13px}
+.empty{text-align:center;color:var(--muted);padding:24px;font-size:13px}
+.table-scroll{overflow-y:auto;max-height:420px}
+
+.logs{font-family:'SF Mono','Fira Code',monospace;font-size:12px;overflow-y:auto;max-height:420px;padding:8px 0;line-height:1.5}
+.log-entry{padding:2px 16px;white-space:pre-wrap;word-break:break-all}
+.log-entry:hover{background:rgba(255,255,255,.03)}
+.log-time{color:var(--muted);margin-right:8px}
+.log-lvl{display:inline-block;width:44px;font-weight:600}
+.log-lvl.trace{color:var(--muted)}
+.log-lvl.debug{color:var(--muted)}
+.log-lvl.info{color:var(--blue)}
+.log-lvl.warn{color:var(--yellow)}
+.log-lvl.error{color:var(--red)}
+.log-lvl.fatal{color:var(--red)}
+.log-msg{color:var(--text)}
+.log-meta{color:var(--muted);font-size:11px}
+
+@media(max-width:768px){
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .panels{grid-template-columns:1fr}
+  body{padding:16px}
+}
+@media(max-width:480px){
+  .cards{grid-template-columns:1fr}
+  header{flex-direction:column;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="header-left">
+      <h1>EchoPeak Monitor</h1>
+      <div class="badge"><span class="dot unknown" id="statusDot"></span><span id="statusBadge">Loading…</span></div>
+    </div>
+    <div class="header-right">
+      <button class="btn" id="checkBtn"><span id="checkBtnIcon">⟳</span> <span id="checkBtnLabel">Check Now</span></button>
+    </div>
+  </header>
+
+  <div class="cards" id="statsCards">
+    <div class="card"><div class="card-label">Backend</div><div class="card-value unknown" id="cardStatus">—</div></div>
+    <div class="card"><div class="card-label">Uptime</div><div class="card-value mono small" id="cardUptime">—</div></div>
+    <div class="card"><div class="card-label">Checks</div><div class="card-value mono small" id="cardChecks">—</div></div>
+    <div class="card"><div class="card-label">Success Rate</div><div class="card-value mono small" id="cardRate">—</div></div>
+    <div class="card"><div class="card-label">Avg Response</div><div class="card-value mono small" id="cardAvg">—</div></div>
+  </div>
+
+  <div class="chart-wrap">
+    <div class="chart-label">Response Time (last 20 checks)</div>
+    <div class="chart" id="responseChart"></div>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <div class="panel-header"><h2>Check History</h2><span id="checkCount">0</span></div>
+      <div class="table-scroll">
+        <table><thead><tr><th>Status</th><th>Response</th><th>Timestamp</th></tr></thead><tbody id="historyBody"><tr><td class="empty" colspan="3">No checks yet</td></tr></tbody></table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header"><h2>Live Logs</h2><span id="logCount">0</span></div>
+      <div class="logs" id="logContainer"><div class="empty">Waiting for logs…</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=(s)=>document.querySelector(s);const $$=(s)=>document.querySelectorAll(s);
+
+function fmtTime(iso){if(!iso)return'—';const d=new Date(iso);return d.toLocaleString()}
+function fmtUptime(s){if(s==null)return'—';const d=Math.floor(s/86400);const h=Math.floor((s%86400)/3600);const m=Math.floor((s%3600)/60);const sec=s%60;if(d>0)return`${d}d ${h}h`;if(h>0)return`${h}h ${m}m`;if(m>0)return`${m}m ${sec}s`;return`${sec}s`}
+function esc(t){const d=document.createElement('div');d.textContent=t;return d.textContent||''}
+
+function renderStatus(status){
+  const s=status.backend_status||'unknown';
+  const dot=$('#statusDot');const badge=$('#statusBadge');
+  dot.className='dot '+s;
+  badge.textContent=s==='unknown'?'Starting…':s.charAt(0).toUpperCase()+s.slice(1);
+  const cs=$('#cardStatus');
+  cs.textContent=s.charAt(0).toUpperCase()+s.slice(1);
+  cs.className='card-value '+s;
+}
+
+function renderStats(stats){
+  if(!stats)return;
+  $('#cardUptime').textContent=fmtUptime(stats.uptime);
+  $('#cardChecks').textContent=stats.totalChecks!=null?stats.totalChecks.toLocaleString():'—';
+  const rate=stats.successRate!=null?stats.successRate+'%':'—';
+  $('#cardRate').textContent=rate;
+  $('#cardAvg').textContent=stats.avgResponseTimeMs!=null?stats.avgResponseTimeMs+' ms':'—';
+}
+
+function renderChart(checks){
+  const container=$('#responseChart');
+  if(!checks||checks.length===0){container.innerHTML='<div style="color:var(--muted);font-size:13px;align-self:center">No data</div>';return}
+  const last=checks.slice(-20);
+  const times=last.map(c=>c.responseTimeMs).filter(t=>t!=null);
+  if(times.length===0){container.innerHTML='<div style="color:var(--muted);font-size:13px;align-self:center">No response times</div>';return}
+  const max=Math.max(...times,1);
+  container.innerHTML=times.map((t,i)=>{
+    const h=Math.max(4,Math.round((t/max)*56));
+    const cls=last[i].healthy?'healthy':'unhealthy';
+    return `<div class="chart-bar ${cls}" style="height:${h}px" title="${t}ms"></div>`;
+  }).join('');
+}
+
+function renderHistory(checks){
+  const tbody=$('#historyBody');
+  if(!checks||checks.length===0){
+    tbody.innerHTML='<tr><td class="empty" colspan="3">No checks yet</td></tr>';
+    $('#checkCount').textContent='0';return;
+  }
+  $('#checkCount').textContent=checks.length;
+  tbody.innerHTML=checks.slice().reverse().map(c=>{
+    const cls=c.healthy?'healthy':'unhealthy';
+    const label=c.healthy?'Healthy':(c.error?'Error':'Unhealthy');
+    return `<tr><td><span class="dot ${cls}"></span><span class="status-label">${label}</span></td><td>${c.responseTimeMs!=null?c.responseTimeMs+' ms':'—'}</td><td>${fmtTime(c.timestamp)}</td></tr>`;
+  }).join('');
+}
+
+async function fetchData(){
+  try{
+    const[statusRes,checksRes,statsRes]=await Promise.all([
+      fetch('/status'),fetch('/api/checks'),fetch('/api/stats')
+    ]);
+    const status=await statusRes.json();
+    const{checks}=await checksRes.json();
+    const stats=await statsRes.json();
+    renderStatus(status);
+    renderStats(stats);
+    renderChart(checks);
+    renderHistory(checks);
+  }catch{
+    $('#statusDot').className='dot unknown';
+    $('#statusBadge').textContent='Disconnected';
+  }
+}
+
+let logBuf=[];
+function appendLogs(logs){
+  const container=$('#logContainer');
+  const autoScroll=container.scrollTop+container.clientHeight>=container.scrollHeight-20;
+  for(const entry of logs){
+    const lvl=entry.level||'info';
+    const msg=entry.msg||entry.event||'';
+    const time=entry.time?new Date(entry.time).toLocaleTimeString():'';
+    const meta=Object.entries(entry).filter(([k])=>!['level','msg','event','time','pid','hostname','id'].includes(k)).map(([k,v])=>`${k}=${typeof v==='object'?JSON.stringify(v):v}`).join(' ');
+    const div=document.createElement('div');
+    div.className='log-entry';
+    div.innerHTML=`<span class="log-time">${esc(time)}</span><span class="log-lvl ${esc(lvl)}">${esc(lvl.toUpperCase())}</span><span class="log-msg">${esc(msg||JSON.stringify(entry))}</span>${meta?' <span class="log-meta">'+esc(meta)+'</span>':''}`;
+    container.appendChild(div);
+    logBuf.push(entry);
+  }
+  $('#logCount').textContent=logBuf.length;
+  container.querySelector('.empty')?.remove();
+  if(autoScroll)container.scrollTop=container.scrollHeight;
+}
+
+const evtSource=new EventSource('/api/logs/stream');
+evtSource.addEventListener('connected',()=>appendLogs([{level:'info',msg:'Connected to log stream'}]));
+evtSource.addEventListener('log',e=>{try{appendLogs([JSON.parse(e.data)])}catch{}});
+evtSource.onerror=()=>appendLogs([{level:'error',msg:'Log stream disconnected, retrying…'}]);
+
+$('#checkBtn').addEventListener('click',async function(){
+  const btn=this;const icon=$('#checkBtnIcon');const label=$('#checkBtnLabel');
+  btn.disabled=true;icon.className='btn-spinner';label.textContent='Checking…';
+  try{
+    await fetch('/api/trigger-check',{method:'POST'});
+    await fetchData();
+  }catch{}
+  btn.disabled=false;icon.className='';label.textContent='Check Now';
+});
+
+fetchData();
+setInterval(fetchData,10000);
+</script>
+</body>
+</html>

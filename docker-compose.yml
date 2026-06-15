@@ -1,0 +1,12 @@
+services:
+  monitor:
+    build: .
+    container_name: echopeak-monitor
+    ports:
+      - "3000:3000"
+    environment:
+      - BACKEND_URL=${BACKEND_URL}
+      - CHECK_INTERVAL_MINUTES=${CHECK_INTERVAL_MINUTES:-5}
+      - PORT=3000
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    restart: unless-stopped
