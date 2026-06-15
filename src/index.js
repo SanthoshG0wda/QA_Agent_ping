@@ -48,18 +48,25 @@ app.get('/api/logs/stream', (req, res) => {
 
   res.write('event: connected\ndata: {}\n\n');
 
+  function safeWrite(data) {
+    try { res.write(data); } catch { cleanup(); }
+  }
+
   const unsub = subscribe((entry) => {
-    res.write(`event: log\ndata: ${JSON.stringify(entry)}\n\n`);
+    safeWrite(`event: log\ndata: ${JSON.stringify(entry)}\n\n`);
   });
 
   const keepAlive = setInterval(() => {
-    res.write(':keepalive\n\n');
-  }, 15000);
+    safeWrite(':keepalive\n\n');
+  }, 3000);
 
-  req.on('close', () => {
+  function cleanup() {
     unsub();
     clearInterval(keepAlive);
-  });
+  }
+
+  req.on('close', cleanup);
+  req.on('error', cleanup);
 });
 
 app.listen(config.port, () => {
