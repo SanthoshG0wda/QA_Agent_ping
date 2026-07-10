@@ -3,7 +3,7 @@ const path = require('path');
 const cron = require('node-cron');
 const config = require('./config');
 const { logger, subscribe, getRecentLogs } = require('./logger');
-const { checkHealth, getStatus, getCheckHistory, getStats } = require('./healthChecker');
+const { checkHealth, getStatus, getCheckHistory, getCheckHistory2, getStats, getStats2 } = require('./healthChecker');
 
 const app = express();
 
@@ -23,8 +23,16 @@ app.get('/api/checks', (_req, res) => {
   res.json({ checks: getCheckHistory() });
 });
 
+app.get('/api/checks2', (_req, res) => {
+  res.json({ checks: getCheckHistory2() });
+});
+
 app.get('/api/stats', (_req, res) => {
   res.json(getStats());
+});
+
+app.get('/api/stats2', (_req, res) => {
+  res.json(getStats2());
 });
 
 app.post('/api/trigger-check', (_req, res) => {
@@ -74,6 +82,7 @@ app.listen(config.port, () => {
     event: 'server_start',
     port: config.port,
     url: config.backendUrl,
+    url2: config.backendUrl2,
     checkIntervalMinutes: config.checkIntervalMinutes,
   });
 
